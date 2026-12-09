@@ -1,0 +1,203 @@
+name: Build HyperGram Windows (x64)
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_config:
+        description: CMake build configuration
+        required: true
+        default: Release
+        type: choice
+        options:
+          - Release
+          - Debug
+  push:
+    branches:
+      - main
+      - master
+      - dev
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+      - '!docs/building-win*.md'
+      - 'changelog.txt'
+      - 'LEGAL'
+      - 'LICENSE'
+      - 'lib/xdg/**'
+      - 'snap/**'
+      - 'Telegram/build/docker/**'
+      - 'Telegram/SourceFiles/platform/linux/**'
+      - 'Telegram/SourceFiles/platform/mac/**'
+      - 'Telegram/configure.sh'
+      - 'Telegram/Telegram.plist'
+
+concurrency:
+  group: hypergram-win-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-win64:
+    name: Windows x64 (${{ github.event_name == 'workflow_dispatch' && inputs.build_config || 'Release' }})
+    runs-on: windows-latest
+    timeout-minutes: 360
+
+    env:
+      PREPARE_PATH: "Telegram/build/prepare/prepare.py"
+      BUILD_CONFIG: "${{ github.event_name == 'workflow_dispatch' && inputs.build_config || 'Release' }}"
+
+    defaults:
+      run:
+        shell: cmd
+
+    steps:
+      - name: Clean up preinstalled software
+        shell: pwsh
+        run: |
+          $before = (Get-PSDrive C).Free / 1GB
+          Get-Service docker -ErrorAction SilentlyContinue | Stop-Service -ErrorAction SilentlyContinue
+          wsl --shutdown 2> $null
+          Remove-Item "C:\Android\android-sdk", "C:\Program Files\dotnet", "C:\Miniconda", "C:\msys64", "$env:USERPROFILE\.cargo", "$env:USERPROFILE\.rustup", "$env:LOCALAPPDATA\Docker", "C:\ProgramData\DockerDesktop", "C:\Program Files\PostgreSQL", "C:\PostgreSQL", "C:\Program Files\MongoDB", "C:\Program Files\MySQL" -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item "C:\ghcup", "C:\cabal", "C:\Program Files\LLVM", "C:\vcpkg", "C:\tools\kotlinc", "C:\tools\php", "C:\tools\Apache24", "C:\tools\nginx-*", "C:\selenium", "C:\SeleniumWebDrivers", "C:\Program Files\R", "C:\Program Files (x86)\R", "C:\rtools*", "C:\Program Files\Google\Chrome*", "C:\Program Files (x86)\Google\Chrome*", "C:\Program Files\Mozilla Firefox*", "C:\ProgramData\Package Cache" -Recurse -Force -ErrorAction SilentlyContinue
+          Get-ChildItem "C:\ProgramData\Microsoft\VisualStudio\Packages" -Exclude _Instances -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+          Remove-Item C:\hostedtoolcache\windows\Go*, C:\hostedtoolcache\windows\Ruby*, C:\hostedtoolcache\windows\PyPy*, C:\hostedtoolcache\windows\Java_*, C:\hostedtoolcache\windows\NuGet* -Recurse -Force -ErrorAction SilentlyContinue
+          Write-Host ('{0:N1} GB -> {1:N1} GB free' -f $before, ((Get-PSDrive C).Free / 1GB))
+          exit 0
+
+      - name: Prepare build directories
+        run: |
+          mkdir %userprofile%\TBuild\Libraries
+          mklink /d %GITHUB_WORKSPACE%\TBuild %userprofile%\TBuild
+          echo TBUILD=%GITHUB_WORKSPACE%\TBuild>>%GITHUB_ENV%
+          echo LibrariesPath=%GITHUB_WORKSPACE%\TBuild\Libraries\win64>>%GITHUB_ENV%
+
+      - name: Resolve repository folder name
+        shell: bash
+        run: echo "REPO_NAME=${GITHUB_REPOSITORY##*/}" >> $GITHUB_ENV
+
+      - name: Checkout repository with submodules
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          path: ${{ env.TBUILD }}\${{ env.REPO_NAME }}
+
+      - name: Parse SDK version and compute cache key
+        shell: bash
+        run: |
+          DOCPATH="$TBUILD/$REPO_NAME/docs/building-win.md"
+          SDK="$(grep "SDK version" "$DOCPATH" | sed -r 's/.*\*\*(.*)\*\* SDK version.*/\1/')"
+          echo "SDK=$SDK" >> $GITHUB_ENV
+
+          sed -i '/CMAKE_${lang}_FLAGS_DEBUG_INIT/s/${_Zi}//' "$PROGRAMFILES"/CMake/share/cmake*/Modules/Platform/Windows-MSVC.cmake
+
+          sha256sum "$TBUILD/$REPO_NAME/$PREPARE_PATH" | awk '{ print $1 }' > CACHE_KEY.txt
+          echo "$SDK" >> CACHE_KEY.txt
+          echo "CACHE_KEY=$(sha256sum CACHE_KEY.txt | awk '{ print $1 }')" >> $GITHUB_ENV
+
+          git config --global user.email "ci@hypergram.local"
+          git config --global user.name "HyperGram CI"
+
+      - name: Initialize MSVC x64 Native Tools
+        uses: Eden-CI/msvc-dev-cmd@master
+        with:
+          arch: x64
+          sdk: ${{ env.SDK }}
+          toolset: 14.44
+
+      - name: Configure NuGet sources
+        run: |
+          nuget sources Disable -Name "Microsoft Visual Studio Offline Packages"
+          nuget sources Add -Source https://api.nuget.org/v3/index.json & exit 0
+
+      - name: Restore ThirdParty cache
+        id: cache-third-party
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: ${{ runner.OS }}-${{ runner.arch }}-third-party-${{ env.CACHE_KEY }}
+          restore-keys: ${{ runner.OS }}-${{ runner.arch }}-third-party-
+
+      - name: Restore Libraries cache
+        id: cache-libs
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: ${{ runner.OS }}-x64-${{ env.BUILD_CONFIG }}-libs-${{ env.CACHE_KEY }}
+          restore-keys: |
+            ${{ runner.OS }}-x64-${{ env.BUILD_CONFIG }}-libs-
+            ${{ runner.OS }}-x64-libs-${{ env.CACHE_KEY }}
+
+      - name: Prepare dependencies
+        shell: cmd
+        run: |
+          set CARGO_INCREMENTAL=0
+          if "%BUILD_CONFIG%"=="Debug" (
+            %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat skip-release silent
+          ) else (
+            %TBUILD%\%REPO_NAME%\Telegram\build\prepare\win.bat silent
+          )
+
+      - name: Prune intermediate library build files
+        shell: bash
+        run: |
+          cd "$LibrariesPath" || exit 1
+          find . '(' '(' ! '(' -name '*.lib' -o -name '*.a' -o -name '*.exe' -o -name '*.h' -o -name '*.hpp' -o -name '*.inc' -o -name '*.cmake' -o -name '*.pc' -o -path '*/include/*' -o -path '*/objects-*' -o -path '*/cache_keys/*' -o -path '*/patches/*' -o -path '*/nv-codec-headers/*' -o -path '*/src/wallet_engine/*' -o '(' '(' -path './tlottie/*' -o -path './wallet-engine/*' -o -path './tinyasr/*' -o -path './tinylid/*' -o -path './tmath/*' -o -path './tmarkdown/*' ')' ! -path '*/target/*' ')' ')' -type f ')' -o '(' -empty ! -path './tlottie/*' ! -path './wallet-engine/*' ! -path './tinyasr/*' ! -path './tinylid/*' ! -path './tmath/*' ! -path './tmarkdown/*' ')' ')' -delete
+
+      - name: Save ThirdParty cache
+        if: steps.cache-third-party.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.TBUILD }}\ThirdParty
+          key: ${{ steps.cache-third-party.outputs.cache-primary-key }}
+
+      - name: Save Libraries cache
+        if: steps.cache-libs.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.LibrariesPath }}
+          key: ${{ steps.cache-libs.outputs.cache-primary-key }}
+
+      - name: Configure CMake
+        env:
+          API_ID: ${{ secrets.TDESKTOP_API_ID || '611335' }}
+          API_HASH: ${{ secrets.TDESKTOP_API_HASH || 'd524b414d21f4d37f08684c1df41ac9c' }}
+        run: |
+          cd %TBUILD%\%REPO_NAME%\Telegram
+          call configure.bat ^
+            -G "Ninja Multi-Config" ^
+            -D TDESKTOP_API_ID=%API_ID% ^
+            -D TDESKTOP_API_HASH=%API_HASH% ^
+            -D CMAKE_CONFIGURATION_TYPES=%BUILD_CONFIG% ^
+            -D CMAKE_COMPILE_WARNING_AS_ERROR=ON ^
+            -D CMAKE_MSVC_DEBUG_INFORMATION_FORMAT= ^
+            -D DESKTOP_APP_DISABLE_AUTOUPDATE=ON ^
+            -D DESKTOP_APP_DISABLE_CRASH_REPORTS=ON
+
+      - name: Build HyperGram (Telegram.exe)
+        run: |
+          cmake --build %TBUILD%\%REPO_NAME%\out --config %BUILD_CONFIG% --target Telegram --parallel
+
+      - name: Stage Portable Package
+        shell: pwsh
+        run: |
+          $outDir = Join-Path $env:TBUILD "$($env:REPO_NAME)\out\$($env:BUILD_CONFIG)"
+          $exe = Join-Path $outDir "Telegram.exe"
+          if (-not (Test-Path $exe)) { throw "Telegram.exe not found at $exe" }
+
+          $stageDir = Join-Path $env:GITHUB_WORKSPACE "dist\HyperGram"
+          New-Item -ItemType Directory -Force -Path $stageDir | Out-Null
+          Copy-Item $exe (Join-Path $stageDir "HyperGram.exe") -Force
+
+          $modulesDir = Join-Path $outDir "modules"
+          if (Test-Path $modulesDir) {
+            Copy-Item $modulesDir (Join-Path $stageDir "modules") -Recurse -Force
+          }
+
+          $zipPath = Join-Path $env:GITHUB_WORKSPACE "dist\HyperGram-Windows-x64-$($env:BUILD_CONFIG).zip"
+          Compress-Archive -Path "$stageDir\*" -DestinationPath $zipPath -Force
+
+      - name: Upload Portable Artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: HyperGram-Windows-x64-${{ env.BUILD_CONFIG }}
+          path: dist/HyperGram-Windows-x64-${{ env.BUILD_CONFIG }}.zip
+          retention-days: 7

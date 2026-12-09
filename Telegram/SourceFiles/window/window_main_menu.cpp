@@ -27,6 +27,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_session.h"
 #include "data/data_stories.h"
 #include "data/data_user.h"
+#include "hypergram/hypergram_hub.h"
+#include "hypergram/hypergram_settings.h"
 #include "info/profile/info_profile_badge.h"
 #include "info/profile/info_profile_emoji_status_panel.h"
 #include "info/profile/info_profile_icon.h"
@@ -815,6 +817,18 @@ void MainMenu::setupMenu() {
 			_controller->session().supportTemplates().reload();
 		});
 	}
+	addAction(
+		tr::lng_hypergram_title(),
+		{ &st::menuIconBoosts }
+	)->setClickedCallback([=] {
+		HyperGram::OpenHub(controller);
+	});
+	addAction(
+		rpl::single(u"Command Palette"_q),
+		{ &st::menuIconSearch }
+	)->setClickedCallback([=] {
+		HyperGram::ShowCommandPalette(controller);
+	});
 	addAction(
 		tr::lng_menu_settings(),
 		{ &st::menuIconSettings }

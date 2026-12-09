@@ -96,6 +96,10 @@ enum class Command {
 	SupportScrollToCurrent,
 	SupportHistoryBack,
 	SupportHistoryForward,
+
+	HyperGramPalette,
+	HyperGramHub,
+	HyperGramPanic,
 };
 
 [[maybe_unused]] constexpr auto kShowFolder = {

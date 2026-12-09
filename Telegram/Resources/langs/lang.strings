@@ -9718,4 +9718,9 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 "lng_dictation_all_styles" = "All Styles";
 "lng_dictation_original" = "Restore Original";
 
+"lng_hypergram_title" = "HyperGram Hub";
+"lng_shortcuts_hypergram_palette" = "Open HyperGram Command Palette";
+"lng_shortcuts_hypergram_hub" = "Open HyperGram Hub";
+"lng_shortcuts_hypergram_panic" = "Trigger HyperGram Panic Mode";
+
 // Keys finished

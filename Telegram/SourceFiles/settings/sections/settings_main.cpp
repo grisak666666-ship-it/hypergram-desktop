@@ -28,6 +28,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_cloud_themes.h"
 #include "data/data_session.h"
 #include "data/data_user.h"
+#include "hypergram/hypergram_hub.h"
+#include "hypergram/hypergram_settings.h"
 #include "info/profile/info_profile_badge.h"
 #include "info/profile/info_profile_emoji_status_panel.h"
 #include "info/profile/info_profile_phone_menu.h"
@@ -375,6 +377,26 @@ void BuildSectionButtons(SectionBuilder &builder) {
 			.keywords = { u"profile"_q, u"edit"_q, u"information"_q },
 		});
 	}
+
+	builder.addButton({
+		.id = u"main/hypergram"_q,
+		.title = tr::lng_hypergram_title(),
+		.icon = { &st::menuIconBoosts },
+		.label = HyperGram::Manager::Instance().dataValue(
+		) | rpl::map([](const HyperGram::ConfigData &) {
+			return HyperGram::Manager::Instance().statusSummary();
+		}),
+		.onClick = [=] { showOther(HyperGramHubId()); },
+		.keywords = {
+			u"hypergram"_q,
+			u"ai"_q,
+			u"tiling"_q,
+			u"stealth"_q,
+			u"ghost"_q,
+			u"overlay"_q,
+			u"coop"_q,
+		},
+	});
 
 	builder.addSectionButton({
 		.title = tr::lng_settings_section_notify(),

@@ -149,6 +149,9 @@ const auto CommandByName = base::flat_map<QString, Command>{
 	{ u"record_round"_q                  , Command::RecordRound },
 	{ u"show_admin_log"_q                , Command::ShowAdminLog },
 	//
+	{ u"hypergram_palette"_q             , Command::HyperGramPalette },
+	{ u"hypergram_hub"_q                 , Command::HyperGramHub },
+	{ u"hypergram_panic"_q               , Command::HyperGramPanic },
 };
 
 const base::flat_map<Command, QString> &CommandNames() {
@@ -631,6 +634,10 @@ void Manager::fillDefaults() {
 	set(u"ctrl+r"_q                  , Command::RecordVoice);
 
 	set(u"ctrl+s"_q                  , Command::StashMessage);
+
+	set(u"ctrl+shift+k"_q            , Command::HyperGramPalette);
+	set(u"ctrl+shift+h"_q            , Command::HyperGramHub);
+	set(u"ctrl+alt+p"_q              , Command::HyperGramPanic);
 
 	_defaults = keysCurrents();
 }

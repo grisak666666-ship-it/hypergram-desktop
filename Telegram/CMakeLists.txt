@@ -1462,6 +1462,10 @@ PRIVATE
     history/history_widget.cpp
     history/history_widget.h
     history/history_widget_ai_rewrite.cpp
+    hypergram/hypergram_hub.cpp
+    hypergram/hypergram_hub.h
+    hypergram/hypergram_settings.cpp
+    hypergram/hypergram_settings.h
     info/bot/earn/info_bot_earn_list.cpp
     info/bot/earn/info_bot_earn_list.h
     info/bot/earn/info_bot_earn_widget.cpp

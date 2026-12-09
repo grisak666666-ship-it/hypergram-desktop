@@ -18,6 +18,7 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "data/data_cloud_themes.h"
 #include "data/data_session.h"
 #include "history/history_item_components.h"
+#include "hypergram/hypergram_hub.h"
 #include "lang/lang_cloud_manager.h"
 #include "lang/lang_instance.h"
 #include "main/main_account.h"
@@ -97,6 +98,11 @@ auto GenerateCodes() {
 	});
 	codes.emplace(u"crashplease"_q, [](SessionController *window) {
 		Unexpected("Crashed in Settings!");
+	});
+	codes.emplace(u"hypergram"_q, [](SessionController *window) {
+		if (window) {
+			HyperGram::OpenHub(window);
+		}
 	});
 	codes.emplace(u"moderate"_q, [](SessionController *window) {
 		auto text = Core::App().settings().moderateModeEnabled() ? u"Disable moderate mode?"_q : u"Enable moderate mode?"_q;

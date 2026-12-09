@@ -41,6 +41,8 @@ https://github.com/telegramdesktop/tdesktop/blob/master/LEGAL
 #include "platform/platform_specific.h"
 #include "platform/platform_integration.h"
 #include "history/history.h"
+#include "hypergram/hypergram_hub.h"
+#include "hypergram/hypergram_settings.h"
 #include "apiwrap.h"
 #include "api/api_feed_events.h"
 #include "api/api_news_interests.h"
@@ -272,6 +274,7 @@ Application::~Application() {
 	if (_saveSettingsTimer && _saveSettingsTimer->isActive()) {
 		Local::writeSettings();
 	}
+	HyperGram::Manager::Instance().save();
 
 	_windowStack.clear();
 	setLastActiveWindow(nullptr);
@@ -571,6 +574,7 @@ void Application::startDomain() {
 
 void Application::startSettingsAndBackground() {
 	Local::rewriteSettingsIfNeeded();
+	HyperGram::Manager::Instance().load();
 	Window::Theme::Background()->start();
 	checkSystemDarkMode();
 	Ui::SetScreenReaderModeDisabled(
@@ -2234,6 +2238,39 @@ void Application::startShortcuts() {
 		});
 		request->check(Command::CloseOtherWindows) && request->handle([=] {
 			return closeOtherWindows();
+		});
+		request->check(Command::HyperGramPalette) && request->handle([=] {
+			if (passcodeLocked()) {
+				return false;
+			}
+			const auto window = activeWindow()
+				? activeWindow()
+				: activePrimaryWindow();
+			if (window && window->sessionController()) {
+				HyperGram::ShowCommandPalette(window->sessionController());
+				return true;
+			}
+			return false;
+		});
+		request->check(Command::HyperGramHub) && request->handle([=] {
+			if (passcodeLocked()) {
+				return false;
+			}
+			const auto window = activeWindow()
+				? activeWindow()
+				: activePrimaryWindow();
+			if (window && window->sessionController()) {
+				HyperGram::OpenHub(window->sessionController());
+				return true;
+			}
+			return false;
+		});
+		request->check(Command::HyperGramPanic) && request->handle([=] {
+			const auto window = activeWindow()
+				? activeWindow()
+				: activePrimaryWindow();
+			HyperGram::TriggerPanicMode(window);
+			return true;
 		});
 	}, _lifetime);
 }
